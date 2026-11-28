@@ -14,6 +14,10 @@ try { state = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { state =
 state.days = state.days || {};
 state.gymLevel = state.gymLevel || {};
 state.diary = state.diary || {};
+state.gymMode = state.gymMode || "sheet";
+state.readCat = state.readCat || "geschichte";
+state.readLvl = state.readLvl || "mittel";
+state.showLvl = state.showLvl || "mittel";
 state.font = state.font || 1;
 if (state.sound === undefined) state.sound = true;
 function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
@@ -40,12 +44,24 @@ function shuffle(arr, r) { const a = arr.slice(); for (let i = a.length - 1; i >
 
 /* ---------- Heutige Inhalte ---------- */
 const GYM = window.EXERCISES[mod(DI, window.EXERCISES.length)];
-const ART = window.ARTICLES[mod(DI, window.ARTICLES.length)];
+const CATS = { wissenschaft: "Wissenschaft", kultur: "Kunst & Kultur", geschichte: "Geschichte", geografie: "Geografie" };
+const DIFFS = { leicht: "Leicht", mittel: "Mittel", schwer: "Schwer" };
+let ART = null;
+function pickArticle() {
+  const list = window.ARTICLES.filter(t => t.cat === state.readCat);
+  const topic = list[mod(DI, list.length)];
+  ART = Object.assign({ subject: CATS[state.readCat] + " · " + DIFFS[state.readLvl] }, topic[state.readLvl]);
+}
+pickArticle();
 const SENT = window.SENTENCES[mod(DI, window.SENTENCES.length)];
 const YSENT = DI > 0 ? window.SENTENCES[mod(DI - 1, window.SENTENCES.length)] : null;
 const yday = state.days[YKEY];
 const MATH = makeMath();
-const QUESTIONS = window.QUIZ.map(level => level[mod(DI, level.length)]);
+const SHOW_STAGES = { leicht: [0, 0, 1, 1, 2], mittel: [0, 1, 2, 3, 4], schwer: [2, 3, 4, 5, 5] };
+function showQuestions(lvl) {
+  const seen = {};
+  return SHOW_STAGES[lvl].map(st => { const k = seen[st] = (seen[st] || 0) + 1; const pool = window.QUIZ[st]; return { stage: st, q: pool[mod(DI + (k - 1) * 7, pool.length)] }; });
+}
 const PRIZES = ["100 €", "1.000 €", "10.000 €", "100.000 €", "1 Million €"];
 
 /* ---------- Hilfen ---------- */
@@ -93,8 +109,8 @@ let running = false;
 function go(where) {
   keepAwake(false); running = false; document.onkeydown = null;
   if (where === "home") return home();
-  if (where === "diaryList") return diaryList();
-  ({ gym: gymIntro, math: mathView, quiz: articleView, english: englishView, show: showIntro, diary: diaryView })[where]();
+  if (where === "diaryList") { calDay = null; calMonth = null; return diaryList(); }
+  ({ gym: gymIntro, math: mathView, quiz: readChoose, english: englishView, show: showIntro, diary: diaryView })[where]();
 }
 
 /* Abschluss eines Abschnitts: immer "Wiederholen" und "Weiter" */
@@ -123,7 +139,7 @@ function home() {
   const h = new Date().getHours();
   const greet = h < 11 ? "Guten Morgen!" : h < 17 ? "Schönen Tag!" : "Guten Abend!";
   const date = TODAY.toLocaleDateString("de-AT", { weekday: "long", day: "numeric", month: "long" });
-  const subs = { gym: GYM.title, math: "Eine Aufgabe", quiz: ART.subject, english: "Ein Satz zum Mitsprechen", show: "5 Fragen bis zur Million", diary: "Drei Dinge von gestern" };
+  const subs = { gym: GYM.title, math: "Eine Aufgabe", quiz: "Gebiet und Schwierigkeit wählen", english: "Ein Satz zum Mitsprechen", show: "5 Fragen bis zur Million · " + DIFFS[state.showLvl], diary: "Drei Dinge von gestern" };
   const allDone = SECTIONS.every(s => day[s]);
   const next = SECTIONS.find(s => !day[s]);
   const started = SECTIONS.some(s => day[s]);
@@ -224,20 +240,25 @@ function circleSVG(ex, seq, cols, active) {
 
 /* ---------- Gehirngymnastik ---------- */
 const LEVELS = {
-  anf: { name: "Anfänger", desc: "Ruhiges Tempo. Die Bewegung steht immer dabei.", circle: 3.2, beat: 2.2, show: 3, descBeat: "Ruhiges Tempo.", minutes: 1, descSheet: "1 Minute – nach 30 Sekunden Hände tauschen." },
-  fort: { name: "Fortgeschritten", desc: "Etwas flotter. Die Bewegung steht nur in Runde 1 dabei.", circle: 2.4, beat: 1.6, show: 1, descBeat: "Etwas flotter.", minutes: 2, descSheet: "2 Minuten – nach einer Minute Hände tauschen." },
-  profi: { name: "Profi", desc: "Zügig – und die Bewegung musst du dir von Anfang an merken.", circle: 1.7, beat: 1.1, show: 0, descBeat: "Zügiges Tempo.", minutes: 3, descSheet: "3 Minuten – zur Halbzeit Hände tauschen." }
+  anf: { name: "Anfänger", desc: "Ruhiges Tempo. Die Bewegung steht immer dabei.", circle: 3.2, beat: 2.2, show: 3, descBeat: "Ruhiges Tempo.", minutes: 1, descSheet: "1 Minute – nach 30 Sekunden Hände tauschen.", rate: 0.5, descVideo: "Video in halber Geschwindigkeit." },
+  fort: { name: "Fortgeschritten", desc: "Etwas flotter. Die Bewegung steht nur in Runde 1 dabei.", circle: 2.4, beat: 1.6, show: 1, descBeat: "Etwas flotter.", minutes: 2, descSheet: "2 Minuten – nach einer Minute Hände tauschen.", rate: 0.7, descVideo: "Video etwas langsamer als normal." },
+  profi: { name: "Profi", desc: "Zügig – und die Bewegung musst du dir von Anfang an merken.", circle: 1.7, beat: 1.1, show: 0, descBeat: "Zügiges Tempo.", minutes: 3, descSheet: "3 Minuten – zur Halbzeit Hände tauschen.", rate: 1, descVideo: "Video in normaler Geschwindigkeit." }
 };
 const ROUND_NAMES = ["Runde 1 von 3", "Runde 2 von 3", "Runde 3 von 3"];
 let LV = state.gymLevel[GYM.id] || "anf";
 
 function gymIntro() {
-  const levelBtns = Object.entries(LEVELS).map(([k, v]) => `<button class="lvl ${k === LV ? "on" : ""}" data-lv="${k}"><strong>${v.name}</strong><small>${GYM.type === "beat" ? v.descBeat : GYM.type === "sheet" ? v.descSheet : v.desc}</small></button>`).join("");
+  const levelBtns = Object.entries(LEVELS).map(([k, v]) => `<button class="lvl ${k === LV ? "on" : ""}" data-lv="${k}"><strong>${v.name}</strong><small>${GYM.type === "beat" ? v.descBeat : GYM.type === "sheet" ? (state.gymMode === "video" ? v.descVideo : v.descSheet) : v.desc}</small></button>`).join("");
   const top = GYM.type === "sheet"
-    ? `<div class="sheetbadge">Du brauchst: <strong>Blatt ${GYM.sheet}</strong></div>
-       <ol class="steps">${GYM.steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol>
-       <p class="eyebrow">So geht's – Video</p>
-       <video class="howto" src="${GYM.video}" controls playsinline preload="metadata"></video>`
+    ? `<p class="eyebrow">Wie möchtest du üben?</p>
+       <div class="modes">
+         <button class="mode ${state.gymMode === "sheet" ? "on" : ""}" data-mode="sheet"><strong>Mit Blatt ${GYM.sheet}</strong><small>ausgedruckt auf dem Tisch, mit Timer</small></button>
+         <button class="mode ${state.gymMode === "video" ? "on" : ""}" data-mode="video"><strong>Am Bildschirm</strong><small>das Video zeigt dir jeden Punkt</small></button>
+       </div>
+       ${state.gymMode === "sheet" ? `<div class="sheetbadge">Du brauchst: <strong>Blatt ${GYM.sheet}</strong></div>` : ""}
+       <ol class="steps">${GYM.steps.map((s, i) => i === 0 && state.gymMode === "video" ? "" : `<li>${esc(s)}</li>`).join("")}</ol>
+       ${state.gymMode === "sheet" ? `<p class="eyebrow">So geht's – Video</p>
+       <video class="howto" src="${GYM.video}" controls playsinline preload="metadata"></video>` : ""}`
     : GYM.type === "beat"
     ? `<ol class="steps">${GYM.steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol>
        <video class="howto" src="${GYM.video}" controls playsinline preload="metadata"></video>`
@@ -247,11 +268,12 @@ function gymIntro() {
     ${top}
     <p class="eyebrow" style="margin-top:18px">Wähle deine Stufe</p>
     <div class="levels">${levelBtns}</div>
-    <p class="muted">${GYM.type === "sheet" ? "Der Timer läuft still und piepst am Ende." : "Drei Runden, das Tempo bleibt gleich."}</p>
+    <p class="muted">${GYM.type === "sheet" ? (state.gymMode === "video" ? "Halte das Handy am besten quer. Das Video startet groß, mach einfach mit." : "Der Timer läuft still und piepst am Ende.") : "Drei Runden, das Tempo bleibt gleich."}</p>
     <button class="btn big" id="start">Start</button>`);
   bindGo();
+  on("[data-mode]", e => { state.gymMode = e.currentTarget.dataset.mode; save(); gymIntro(); });
   on("[data-lv]", e => { LV = e.currentTarget.dataset.lv; state.gymLevel[GYM.id] = LV; save(); document.querySelectorAll(".lvl").forEach(b => b.classList.toggle("on", b.dataset.lv === LV)); });
-  document.getElementById("start").onclick = () => { beep(520, 0.05); GYM.type === "sheet" ? runTimer() : GYM.type === "beat" ? runBeat() : runCircle(); };
+  document.getElementById("start").onclick = () => { beep(520, 0.05); GYM.type === "sheet" ? (state.gymMode === "video" ? runVideo() : runTimer()) : GYM.type === "beat" ? runBeat() : runCircle(); };
 }
 
 async function countdown(el, label) {
@@ -376,9 +398,36 @@ async function runTimer() {
   gymDone();
 }
 
+async function runVideo() {
+  running = true; keepAwake(true);
+  view(`<div class="run">
+    <div class="runbar"><button class="back" id="stop">‹ Abbrechen</button><span>${esc(GYM.title)}</span></div>
+    <video id="gv" class="gymvideo" src="${GYM.video}" playsinline></video>
+    <div class="row2 even"><button class="btn alt" id="vpause">Pause</button><button class="btn alt" id="vfull">Vollbild</button></div>
+    <p class="muted center">Mach bei jedem Punkt die passende Bewegung. Stufe: ${LEVELS[LV].name}.</p></div>`);
+  const v = document.getElementById("gv");
+  const full = async () => {
+    try { await (v.requestFullscreen ? v.requestFullscreen() : v.webkitEnterFullscreen()); } catch (e) {}
+    try { await screen.orientation.lock("landscape"); } catch (e) {}
+  };
+  const leave = async () => {
+    try { screen.orientation.unlock(); } catch (e) {}
+    try { if (document.fullscreenElement) await document.exitFullscreen(); } catch (e) {}
+  };
+  document.getElementById("stop").onclick = async () => { v.pause(); await leave(); go("gym"); };
+  document.getElementById("vpause").onclick = e => { if (v.paused) { v.play(); e.target.textContent = "Pause"; } else { v.pause(); e.target.textContent = "Weiter"; } };
+  document.getElementById("vfull").onclick = full;
+  v.playbackRate = LEVELS[LV].rate;
+  v.addEventListener("ratechange", () => { if (v.playbackRate !== LEVELS[LV].rate) v.playbackRate = LEVELS[LV].rate; });
+  v.addEventListener("ended", async () => { if (!running) return; await leave(); gymDone(); });
+  if (params.has("test")) v.currentTime = Math.max(0, (v.duration || 80) - 1);
+  full();
+  try { await v.play(); v.playbackRate = LEVELS[LV].rate; } catch (e) {}
+}
+
 function gymDone() {
   running = false; keepAwake(false); beep(880, 0.25);
-  finish("gym", "Gut gemacht!", `<p class="lead">Du hast „${esc(GYM.title)}“ auf der Stufe <strong>${LEVELS[LV].name}</strong> geschafft.${GYM.sheet ? ` Leg Blatt ${GYM.sheet} wieder zu den anderen.` : ""}</p>
+  finish("gym", "Gut gemacht!", `<p class="lead">Du hast „${esc(GYM.title)}“ auf der Stufe <strong>${LEVELS[LV].name}</strong> geschafft.${GYM.sheet && state.gymMode === "sheet" ? ` Leg Blatt ${GYM.sheet} wieder zu den anderen.` : ""}</p>
     <p class="muted">Lief es gut? Dann probier beim Wiederholen die nächste Stufe.</p>`);
 }
 
@@ -454,7 +503,7 @@ function mathView() {
 
 /* ---------- Lesen & Verstehen ---------- */
 function articleHTML(markHint) {
-  const words = ART.text.join(" ").split(/\s+/).length, mins = Math.max(1, Math.round(words / 120));
+  const words = ART.text.join(" ").split(/\s+/).length, mins = Math.max(1, Math.round(words / 90));
   return `<article class="post">
     <p class="eyebrow">${esc(ART.subject)}</p>
     <h1>${esc(ART.title)}</h1>
@@ -466,8 +515,28 @@ function articleHTML(markHint) {
     }).join("")}
   </article>`;
 }
+function readChoose() {
+  const btn = (key, label, cur, attr) => `<button class="choice ${key === cur ? "on" : ""}" data-${attr}="${key}">${label}</button>`;
+  view(`${backBar("Lesen & Verstehen")}
+    <h1>Worüber möchtest du heute lesen?</h1>
+    <p class="eyebrow">Gebiet</p>
+    <div class="choices2">${Object.entries(CATS).map(([k, v]) => btn(k, v, state.readCat, "cat")).join("")}</div>
+    <p class="eyebrow">Schwierigkeit</p>
+    <div class="choices3">${Object.entries(DIFFS).map(([k, v]) => btn(k, v, state.readLvl, "dif")).join("")}</div>
+    <p class="muted">Leicht: kurzer, einfacher Text. Mittel: ein Text wie in der Zeitung. Schwer: länger, mit mehr Hintergrund.</p>
+    <button class="btn big" id="read">Text lesen</button>`);
+  bindGo();
+  on("[data-cat]", e => { state.readCat = e.currentTarget.dataset.cat; save(); readChoose(); });
+  on("[data-dif]", e => { state.readLvl = e.currentTarget.dataset.dif; save(); readChoose(); });
+  document.getElementById("read").onclick = () => {
+    pickArticle();
+    Object.assign(quiz, { order: null, removed: new Set(), wrong: new Set(), used50: false, usedText: false, done: false, msg: "" });
+    articleView();
+  };
+}
 function articleView() {
-  view(`${backBar("Lesen & Verstehen")}${articleHTML(false)}<button class="btn big" id="toq">Zur Frage</button>`);
+  view(`${backBar("Lesen & Verstehen")}${articleHTML(false)}<button class="btn big" id="toq">Zur Frage</button><button class="btn alt" id="other">Anderes Gebiet wählen</button>`);
+  document.getElementById("other").onclick = () => readChoose();
   bindGo();
   document.getElementById("toq").onclick = () => quizView();
 }
@@ -582,16 +651,19 @@ function showIntro() {
       <p class="eyebrow gold">Quiz</p>
       <h1>Die Gewinnleiter</h1>
       <p class="lead">Fünf Fragen, jede ein bisschen schwerer. Wer alle fünf schafft, ist Millionär – zumindest heute Morgen.</p>
+      <p class="eyebrow gold">Schwierigkeit</p>
+      <div class="choices3">${Object.entries(DIFFS).map(([k, v]) => `<button class="choice ${k === state.showLvl ? "on" : ""}" data-sl="${k}">${v}</button>`).join("")}</div>
       ${ladder(-1, 0)}
       <p class="muted">Du hast drei Joker: <strong>50 : 50</strong>, <strong>Publikum</strong> und <strong>Telefon</strong>. Jeder Joker hilft einmal.</p>
       <button class="btn big gold" id="go">Los geht's</button>
     </div>`, SHOW);
   bindGo();
-  document.getElementById("go").onclick = () => showQuestion({ level: 0, jokers: { fifty: true, aud: true, tel: true } });
+  on("[data-sl]", e => { state.showLvl = e.currentTarget.dataset.sl; save(); showIntro(); });
+  document.getElementById("go").onclick = () => showQuestion({ level: 0, qs: showQuestions(state.showLvl), jokers: { fifty: true, aud: true, tel: true } });
 }
 function showQuestion(g) {
-  const q = QUESTIONS[g.level];
-  const r = rng(DKEY + "show" + g.level);
+  const q = g.qs[g.level].q, stage = g.qs[g.level].stage;
+  const r = rng(DKEY + "show" + state.showLvl + g.level);
   g.order = g.order || shuffle([0, 1, 2, 3], r);
   g.removed = g.removed || new Set();
   view(`<div class="stage">
@@ -615,7 +687,7 @@ function showQuestion(g) {
   document.getElementById("ja").onclick = e => {
     g.jokers.aud = false; e.currentTarget.disabled = true;
     const live = g.order.filter(i => !g.removed.has(i));
-    const sure = 0.75 - g.level * 0.08;
+    const sure = 0.75 - stage * 0.07;
     let votes = live.map(i => i === 0 ? sure * 100 : (1 - sure) * 100 / (live.length - 1) * (0.5 + r()));
     const sum = votes.reduce((a, b) => a + b, 0); votes = votes.map(v => Math.round(v / sum * 100));
     help.innerHTML = `<p class="gold">Das Publikum hat abgestimmt:</p><div class="votes">${g.order.map((i, k) => {
@@ -626,10 +698,10 @@ function showQuestion(g) {
   document.getElementById("jt").onclick = e => {
     g.jokers.tel = false; e.currentTarget.disabled = true;
     const live = g.order.filter(i => !g.removed.has(i));
-    const right = r() < 0.9 - g.level * 0.1;
+    const right = r() < 0.9 - stage * 0.09;
     const guess = right ? 0 : pick(r, live.filter(i => i !== 0));
     const letter = "ABCD"[g.order.indexOf(guess)];
-    const sure = g.level < 2 ? "Da bin ich mir ganz sicher" : g.level < 4 ? "Ich glaube" : "Ehrlich gesagt rate ich, aber ich würde sagen";
+    const sure = stage < 2 ? "Da bin ich mir ganz sicher" : stage < 4 ? "Ich glaube" : "Ehrlich gesagt rate ich, aber ich würde sagen";
     help.innerHTML = `<p class="phone">☎ Dein Telefonjoker sagt: „${sure} – es ist <strong>${letter}</strong>.“</p>`;
   };
   on("[data-a]", async e => {
@@ -671,26 +743,71 @@ function diaryView() {
     ${[0, 1, 2].map(i => `<label class="dlabel">${i + 1}.<textarea id="d${i}" rows="2" placeholder="${ph[i]}">${esc(entry[i] || "")}</textarea></label>`).join("")}
     <p class="muted">Tipp: Mit dem Mikrofon auf der Tastatur kannst du auch sprechen statt tippen.</p>
     <p class="msg" id="dmsg"></p>
-    <button class="btn big" id="dsave">Speichern</button>`);
+    <button class="btn big" id="dsave">Speichern</button>
+    <button class="btn alt" id="dcal">Frühere Tage ansehen</button>`);
   bindGo();
+  document.getElementById("dcal").onclick = () => diaryList();
   document.getElementById("dsave").onclick = () => {
     const vals = [0, 1, 2].map(i => document.getElementById("d" + i).value.trim());
     if (vals.filter(Boolean).length < 3) { document.getElementById("dmsg").textContent = "Fällt dir noch etwas ein? Bitte alle drei Felder ausfüllen."; return; }
     state.diary[YKEY] = vals; save(); beep(880, 0.2);
     finish("diary", "Danke!", `<p class="lead">Deine Erinnerungen an gestern sind im Tagebuch gespeichert.</p>
-      <ul class="dlist">${vals.map(v => `<li>${esc(v)}</li>`).join("")}</ul>`);
+      <ul class="dlist">${vals.map(v => `<li>${esc(v)}</li>`).join("")}</ul>
+      <button class="btn alt" data-go="diaryList">Tagebuch mit allen Tagen öffnen</button>`);
   };
 }
-function diaryList() {
-  const keys = Object.keys(state.diary).sort().reverse();
+let calMonth = null, calDay = null;
+function diaryList(dayKey) {
+  if (!calMonth) calMonth = new Date(YDATE.getFullYear(), YDATE.getMonth(), 1);
+  if (dayKey !== undefined) calDay = dayKey;
+  const y = calMonth.getFullYear(), m = calMonth.getMonth();
+  const first = (new Date(y, m, 1).getDay() + 6) % 7; // Montag = 0
+  const days = new Date(y, m + 1, 0).getDate();
+  const monthName = calMonth.toLocaleDateString("de-AT", { month: "long", year: "numeric" });
+  let cells = "";
+  for (let i = 0; i < first; i++) cells += `<span></span>`;
+  for (let d = 1; d <= days; d++) {
+    const k = dkey(new Date(y, m, d));
+    const has = !!state.diary[k];
+    const future = new Date(y, m, d) > YDATE;
+    cells += `<button class="cday ${has ? "has" : ""} ${k === calDay ? "sel" : ""}" data-day="${k}" ${future ? "disabled" : ""}>${d}</button>`;
+  }
+  let detail = "";
+  if (calDay) {
+    const [yy, mm, dd] = calDay.split("-").map(Number);
+    const label = new Date(yy, mm - 1, dd).toLocaleDateString("de-AT", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+    const e = state.diary[calDay];
+    detail = `<div class="dentry"><p class="eyebrow">${esc(label)}</p>${e
+      ? `<ul class="dlist">${e.map(v => `<li>${esc(v)}</li>`).join("")}</ul>`
+      : `<p class="muted">Für diesen Tag gibt es keinen Eintrag.</p>`}</div>`;
+  }
+  const count = Object.keys(state.diary).length;
   view(`${backBar("Tagebuch")}
     <h1>Mein Tagebuch</h1>
-    ${keys.length ? keys.map(k => {
-      const [y, m, d] = k.split("-").map(Number);
-      const label = new Date(y, m - 1, d).toLocaleDateString("de-AT", { weekday: "long", day: "numeric", month: "long" });
-      return `<div class="dentry"><p class="eyebrow">${esc(label)}</p><ul class="dlist">${state.diary[k].map(v => `<li>${esc(v)}</li>`).join("")}</ul></div>`;
-    }).join("") : `<p class="lead">Hier erscheinen deine Einträge aus „Was war gestern?“.</p>`}`);
+    <p class="lead">Tippe auf einen Tag, um zu sehen, was du an diesem Tag gemacht hast.</p>
+    <div class="cal">
+      <div class="calhead"><button class="mini" id="prevm" aria-label="Voriger Monat">‹</button><strong>${esc(monthName)}</strong><button class="mini" id="nextm" aria-label="Nächster Monat">›</button></div>
+      <div class="calgrid">${["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"].map(w => `<b>${w}</b>`).join("")}${cells}</div>
+      <p class="muted"><span class="legdot"></span> Tage mit Eintrag · ${count} ${count === 1 ? "Eintrag" : "Einträge"} insgesamt</p>
+    </div>
+    ${detail}
+    ${count ? `<button class="btn alt" id="allentries">Alle Einträge als Liste</button>` : ""}`);
   bindGo();
+  document.getElementById("prevm").onclick = () => { calMonth = new Date(y, m - 1, 1); diaryList(); };
+  document.getElementById("nextm").onclick = () => { calMonth = new Date(y, m + 1, 1); diaryList(); };
+  on("[data-day]", e => { diaryList(e.currentTarget.dataset.day); const d = document.querySelector(".dentry"); if (d) d.scrollIntoView({ behavior: "smooth", block: "center" }); });
+  const all = document.getElementById("allentries");
+  if (all) all.onclick = () => {
+    const keys = Object.keys(state.diary).sort().reverse();
+    view(`<div class="bar"><button class="back" id="tocal">‹ Kalender</button><span class="eyebrow">Tagebuch</span></div>
+      <h1>Alle Einträge</h1>
+      ${keys.map(k => {
+        const [y2, m2, d2] = k.split("-").map(Number);
+        const label = new Date(y2, m2 - 1, d2).toLocaleDateString("de-AT", { weekday: "long", day: "numeric", month: "long" });
+        return `<div class="dentry"><p class="eyebrow">${esc(label)}</p><ul class="dlist">${state.diary[k].map(v => `<li>${esc(v)}</li>`).join("")}</ul></div>`;
+      }).join("")}`);
+    document.getElementById("tocal").onclick = () => diaryList();
+  };
 }
 
 /* ---------- Start ---------- */
