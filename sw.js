@@ -1,6 +1,6 @@
 // Speichert die App am Handy, damit sie auch ohne Internet funktioniert.
 // Nach jeder Änderung an der App die Versionsnummer erhöhen, damit die Handys die neue Fassung laden.
-const VERSION = "morgenrunde-11";
+const VERSION = "morgenrunde-12";
 const FILES = [
   "./",
   "app.js",
@@ -36,8 +36,13 @@ const FILES = [
   "videos/blatt8.mp4",
   "videos/daumen.mp4",
   "videos/daumentipp.mp4",
+  "videos/flach.mp4",
   "videos/hase.mp4",
+  "videos/kopfbauch.mp4",
+  "videos/lo.mp4",
   "videos/nase_ohr.mp4",
+  "videos/seite.mp4",
+  "videos/ueberkreuz.mp4",
   "videos/zeigeklein.mp4",
 ];
 self.addEventListener("install", e => {
