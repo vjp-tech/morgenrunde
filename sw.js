@@ -1,6 +1,6 @@
 // Speichert die App am Handy, damit sie auch ohne Internet funktioniert.
 // Nach jeder Änderung an der App die Versionsnummer erhöhen, damit die Handys die neue Fassung laden.
-const VERSION = "morgenrunde-6";
+const VERSION = "morgenrunde-10";
 const FILES = [
   "./",
   "app.js",
@@ -35,7 +35,10 @@ const FILES = [
   "videos/blatt7.mp4",
   "videos/blatt8.mp4",
   "videos/daumen.mp4",
+  "videos/daumentipp.mp4",
+  "videos/hase.mp4",
   "videos/nase_ohr.mp4",
+  "videos/zeigeklein.mp4",
 ];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));

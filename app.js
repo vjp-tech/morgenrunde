@@ -5,7 +5,7 @@
 const START = new Date(2026, 10, 24); // erster Tag: 24. November 2026
 const COLORS = { R: "#d64034", B: "#3484cc", Y: "#f0be28", G: "#3c9650", O: "#ec7e24" };
 const SECTIONS = ["gym", "math", "quiz", "english", "show", "diary"];
-const TITLES = { gym: "Gehirngymnastik", math: "Kopfrechnen", quiz: "Lesen & Verstehen", english: "Englisch", show: "Die Gewinnleiter", diary: "Was war gestern?" };
+const TITLES = { extra: "Zusatzübung mit Zettel", gym: "Gehirngymnastik", math: "Kopfrechnen", quiz: "Lesen & Verstehen", english: "Englisch", show: "Die Gewinnleiter", diary: "Was war gestern?" };
 
 /* ---------- Speicher ---------- */
 const KEY = "morgenrunde-v1";
@@ -43,7 +43,9 @@ function pick(r, arr) { return arr[Math.floor(r() * arr.length)]; }
 function shuffle(arr, r) { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
 /* ---------- Heutige Inhalte ---------- */
-const GYM = window.EXERCISES[mod(DI, window.EXERCISES.length)];
+const HAND = window.EXERCISES[mod(DI, window.EXERCISES.length)];
+const SHEET = window.SHEET_EXERCISES[mod(DI, window.SHEET_EXERCISES.length)];
+let GYM = HAND, GSEC = "gym";
 const CATS = { wissenschaft: "Wissenschaft", kultur: "Kunst & Kultur", geschichte: "Geschichte", geografie: "Geografie" };
 const DIFFS = { leicht: "Leicht", mittel: "Mittel", schwer: "Schwer" };
 let ART = null;
@@ -108,7 +110,8 @@ function bindGo() { on("[data-go]", e => go(e.currentTarget.dataset.go)); }
 let running = false;
 function go(where) {
   keepAwake(false); running = false; document.onkeydown = null;
-  if (where === "home") return home();
+  if (where === "gym" || where === "extra") { GSEC = where; GYM = where === "extra" ? SHEET : HAND; LV = state.gymLevel[GYM.id] || "anf"; return gymIntro(); }
+  if (where === "home") { GYM = HAND; GSEC = "gym"; return home(); }
   if (where === "diaryList") { calDay = null; calMonth = null; return diaryList(); }
   ({ gym: gymIntro, math: mathView, quiz: readChoose, english: englishView, show: showIntro, diary: diaryView })[where]();
 }
@@ -117,7 +120,7 @@ function go(where) {
 function finish(section, title, body, theme) {
   day[section] = true; save();
   const i = SECTIONS.indexOf(section);
-  const after = SECTIONS.slice(i + 1).concat(SECTIONS.slice(0, i)).find(s => !day[s]);
+  const after = i < 0 ? SECTIONS.find(s => !day[s]) : SECTIONS.slice(i + 1).concat(SECTIONS.slice(0, i)).find(s => !day[s]);
   const nextLabel = after ? `Weiter: ${TITLES[after]}` : "Zur Übersicht";
   view(`${backBar(TITLES[section])}
     <div class="finish">
@@ -156,6 +159,10 @@ function home() {
           <span class="num">${day[s] ? "✓" : i + 1}</span>
           <span class="ctext"><strong>${TITLES[s]}</strong><small>${esc(subs[s])}</small></span>
         </button>`).join("")}
+      <button class="card extra ${day.extra ? "done" : ""}" data-go="extra">
+        <span class="num">${day.extra ? "✓" : "+"}</span>
+        <span class="ctext"><strong>Zusatz: Wenn du den Zettel hast</strong><small>Blatt ${SHEET.sheet} · ${esc(SHEET.title)} – freiwillig</small></span>
+      </button>
     </div>
     ${allDone
       ? `<div class="donebox"><p class="big-ok">Geschafft!</p><p>Morgen wartet eine neue Runde auf dich.</p></div>`
@@ -261,9 +268,10 @@ function gymIntro() {
        <video class="howto" src="${GYM.video}" controls playsinline preload="metadata"></video>` : ""}`
     : GYM.type === "beat"
     ? `<ol class="steps">${GYM.steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol>
-       <video class="howto" src="${GYM.video}" controls playsinline preload="metadata"></video>`
+       ${GYM.video ? `<video class="howto" src="${GYM.video}" controls playsinline preload="metadata"></video>` : ""}`
     : `<p class="lead">${esc(GYM.sub)}</p>${legendHTML(GYM)}`;
-  view(`${backBar("Gehirngymnastik")}
+  view(`${backBar(TITLES[GSEC])}
+    ${GSEC === "extra" ? `<div class="extrabanner">Wenn du den Zettel hast – <strong>Blatt ${GYM.sheet}</strong></div>` : ""}
     <h1>${esc(GYM.title)}</h1>
     ${top}
     <p class="eyebrow" style="margin-top:18px">Wähle deine Stufe</p>
@@ -300,7 +308,7 @@ async function runCircle() {
       <div id="pill" class="pillwrap"></div>
       <div id="rings" class="${GYM.two ? "two" : ""}"></div>
       <div id="leg"></div></div>`);
-    document.getElementById("stop").onclick = () => go("gym");
+    document.getElementById("stop").onclick = () => go(GSEC);
     const pill = document.getElementById("pill"), rings = document.getElementById("rings"), leg = document.getElementById("leg");
     const drawRings = a => {
       rings.innerHTML = GYM.two
@@ -339,7 +347,7 @@ async function runBeat() {
       <div id="pill" class="pillwrap"></div>
       <div id="beat" class="beat"></div>
       <ol class="steps small">${GYM.steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol></div>`);
-    document.getElementById("stop").onclick = () => go("gym");
+    document.getElementById("stop").onclick = () => go(GSEC);
     const pill = document.getElementById("pill"), beat = document.getElementById("beat");
     await countdown(pill, ROUND_NAMES[rd]);
     pill.innerHTML = `<div class="pill neutral">${ROUND_NAMES[rd]}</div>`;
@@ -370,7 +378,7 @@ async function runTimer() {
     </div>
     <p class="muted center" id="thint">${esc(GYM.steps[1])}</p>
     <button class="btn alt" id="pause">Pause</button></div>`);
-  document.getElementById("stop").onclick = () => go("gym");
+  document.getElementById("stop").onclick = () => go(GSEC);
   const pbtn = document.getElementById("pause");
   pbtn.onclick = () => {
     paused = !paused;
@@ -414,7 +422,7 @@ async function runVideo() {
     try { screen.orientation.unlock(); } catch (e) {}
     try { if (document.fullscreenElement) await document.exitFullscreen(); } catch (e) {}
   };
-  document.getElementById("stop").onclick = async () => { v.pause(); await leave(); go("gym"); };
+  document.getElementById("stop").onclick = async () => { v.pause(); await leave(); go(GSEC); };
   document.getElementById("vpause").onclick = e => { if (v.paused) { v.play(); e.target.textContent = "Pause"; } else { v.pause(); e.target.textContent = "Weiter"; } };
   document.getElementById("vfull").onclick = full;
   v.playbackRate = LEVELS[LV].rate;
@@ -427,7 +435,8 @@ async function runVideo() {
 
 function gymDone() {
   running = false; keepAwake(false); beep(880, 0.25);
-  finish("gym", "Gut gemacht!", `<p class="lead">Du hast „${esc(GYM.title)}“ auf der Stufe <strong>${LEVELS[LV].name}</strong> geschafft.${GYM.sheet && state.gymMode === "sheet" ? ` Leg Blatt ${GYM.sheet} wieder zu den anderen.` : ""}</p>
+  const extraBtn = GSEC === "gym" && !day.extra ? `<button class="btn alt" data-go="extra">Zusatz: Wenn du den Zettel hast (Blatt ${SHEET.sheet})</button>` : "";
+  finish(GSEC, "Gut gemacht!", extraBtn + `<p class="lead">Du hast „${esc(GYM.title)}“ auf der Stufe <strong>${LEVELS[LV].name}</strong> geschafft.${GYM.sheet && state.gymMode === "sheet" ? ` Leg Blatt ${GYM.sheet} wieder zu den anderen.` : ""}</p>
     <p class="muted">Lief es gut? Dann probier beim Wiederholen die nächste Stufe.</p>`);
 }
 
@@ -583,14 +592,27 @@ function quizView() {
 
 /* ---------- Englisch ---------- */
 let engChecked = !(YSENT && yday && yday.english);
+function ttsNote(msg) { const el = document.getElementById("ttsmsg"); if (el) el.innerHTML = msg; }
 function speak(text, rate) {
-  try {
+  if (!("speechSynthesis" in window)) { ttsNote("Dieses Gerät kann leider nicht vorlesen."); return; }
+  const synth = window.speechSynthesis;
+  let done = false;
+  const go = () => {
+    if (done) return; done = true;
+    const voices = synth.getVoices();
+    const v = voices.find(x => /^en[-_]GB/i.test(x.lang)) || voices.find(x => /^en/i.test(x.lang));
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = "en-GB"; u.rate = rate || 0.85;
-    const v = speechSynthesis.getVoices().find(v => /^en(-|_)GB/i.test(v.lang)) || speechSynthesis.getVoices().find(v => /^en/i.test(v.lang));
-    if (v) u.voice = v;
-    speechSynthesis.cancel(); speechSynthesis.speak(u);
-  } catch (e) {}
+    u.lang = v ? v.lang : "en-GB"; if (v) u.voice = v;
+    u.rate = rate || 0.85;
+    u.onerror = ev => { if (ev && (ev.error === "interrupted" || ev.error === "canceled")) return; ttsNote("Vorlesen hat nicht geklappt. Bitte prüfe, ob der Ton am Handy laut gestellt ist und eine englische Stimme installiert ist: <em>Einstellungen → Bedienungshilfen → Text-in-Sprache-Ausgabe</em>."); };
+    if (voices.length && !v) ttsNote("Auf diesem Handy ist keine englische Stimme installiert. So geht's: <em>Einstellungen → Bedienungshilfen → Text-in-Sprache-Ausgabe → Sprachdaten installieren → Englisch</em>.");
+    else ttsNote("");
+    try { synth.resume(); } catch (e) {}
+    if (synth.speaking || synth.pending) { synth.cancel(); setTimeout(() => synth.speak(u), 250); }
+    else synth.speak(u);
+  };
+  if (synth.getVoices().length) go();
+  else { synth.onvoiceschanged = () => { synth.onvoiceschanged = null; go(); }; setTimeout(go, 800); }
 }
 function englishView() {
   if (!engChecked) return englishCheck();
@@ -603,6 +625,7 @@ function englishView() {
       <p class="meaning">${esc(SENT.de)}</p>
     </div>
     ${canSpeak ? `<div class="row2 even"><button class="btn" id="play">▶ Anhören</button><button class="btn alt" id="slow">▶ Langsam</button></div>` : ""}
+    <p class="msg tip" id="ttsmsg"></p>
     <p class="muted">Hör dir den Satz an und sprich ihn dreimal laut nach. Die groß geschriebene Silbe wird betont. „dh“ und „th“: Zungenspitze leicht zwischen die Zähne. Morgen fragen wir nach!</p>
     <button class="btn big" id="got">Ich kann den Satz</button>`);
   bindGo();
