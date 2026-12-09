@@ -254,28 +254,81 @@ const LEVELS = {
   profi: { name: "Profi", desc: "Zügig – und die Bewegung musst du dir von Anfang an merken.", circle: 1.7, beat: 1.1, show: 0, descBeat: "Zügiges Tempo.", minutes: 3, descSheet: "3 Minuten – zur Halbzeit Hände tauschen.", rate: 1, descVideo: "Video in normaler Geschwindigkeit." }
 };
 const ROUND_NAMES = ["Runde 1 von 3", "Runde 2 von 3", "Runde 3 von 3"];
+const SPEEDS = { langsam: { name: "Langsam", rate: 0.6 }, mittel: { name: "Mittel", rate: 0.85 }, schnell: { name: "Schnell", rate: 1.1 } };
+let SPD = state.speed || "mittel";
+let usedVideo = false;
 let LV = state.gymLevel[GYM.id] || "anf";
 
+function usesVideo() { return (GYM.type === "beat" && GYM.video) || (GYM.type === "sheet" && state.gymMode === "video"); }
+
+function videoBlock() {
+  return `<div class="vwrap">
+      <video id="gv" class="gymvideo" src="${GYM.video}#t=2.5" playsinline preload="metadata"></video>
+      <p class="eyebrow">Tempo – jederzeit umstellbar</p>
+      <div class="speeds">${Object.entries(SPEEDS).map(([k, v]) => `<button class="spd ${k === SPD ? "on" : ""}" data-spd="${k}">${v.name}</button>`).join("")}</div>
+      <div class="row2 even vctl"><button class="btn big" id="vplay">▶ Übung starten</button><button class="btn alt" id="vfull">Vollbild</button></div>
+      <p class="muted">Mach die Bewegung einfach mit, so wie im Video. Am Ende geht es von selbst weiter.</p>
+    </div>`;
+}
+
+function bindVideo() {
+  const v = document.getElementById("gv");
+  if (!v) return;
+  const play = document.getElementById("vplay");
+  const setRate = () => { try { v.playbackRate = SPEEDS[SPD].rate; } catch (e) {} };
+  setRate();
+  v.addEventListener("loadedmetadata", setRate);
+  v.addEventListener("ratechange", () => { if (Math.abs(v.playbackRate - SPEEDS[SPD].rate) > 0.01) setRate(); });
+  on("[data-spd]", e => {
+    SPD = e.currentTarget.dataset.spd; state.speed = SPD; save(); setRate();
+    document.querySelectorAll(".spd").forEach(b => b.classList.toggle("on", b.dataset.spd === SPD));
+  });
+  const leave = async () => {
+    try { screen.orientation.unlock(); } catch (e) {}
+    try { if (document.fullscreenElement) await document.exitFullscreen(); } catch (e) {}
+  };
+  let started = false;
+  play.onclick = async () => {
+    if (v.paused) {
+      if (!started) { started = true; v.currentTime = 0; }
+      running = true; usedVideo = true; keepAwake(true);
+      if (v.ended) v.currentTime = 0;
+      if (params.has("test")) v.currentTime = Math.max(0, (v.duration || 40) - 1);
+      try { await v.play(); setRate(); } catch (e) {}
+      play.textContent = "Pause";
+    } else { v.pause(); play.textContent = "▶ Weiter"; }
+  };
+  document.getElementById("vfull").onclick = async () => {
+    try { await (v.requestFullscreen ? v.requestFullscreen() : v.webkitEnterFullscreen()); } catch (e) {}
+    try { await screen.orientation.lock("landscape"); } catch (e) {}
+  };
+  v.addEventListener("ended", async () => { if (!running) return; await leave(); gymDone(); });
+}
+
 function gymIntro() {
+  usedVideo = false;
   const levelBtns = Object.entries(LEVELS).map(([k, v]) => `<button class="lvl ${k === LV ? "on" : ""}" data-lv="${k}"><strong>${v.name}</strong><small>${GYM.type === "beat" ? v.descBeat : GYM.type === "sheet" ? (state.gymMode === "video" ? v.descVideo : v.descSheet) : v.desc}</small></button>`).join("");
-  const top = GYM.type === "sheet"
-    ? `<p class="eyebrow">Wie möchtest du üben?</p>
+  const modes = GYM.type === "sheet" ? `<p class="eyebrow">Wie möchtest du üben?</p>
        <div class="modes">
          <button class="mode ${state.gymMode === "sheet" ? "on" : ""}" data-mode="sheet"><strong>Mit Blatt ${GYM.sheet}</strong><small>ausgedruckt auf dem Tisch, mit Timer</small></button>
          <button class="mode ${state.gymMode === "video" ? "on" : ""}" data-mode="video"><strong>Am Bildschirm</strong><small>das Video zeigt dir jeden Punkt</small></button>
-       </div>
-       ${state.gymMode === "sheet" ? `<div class="sheetbadge">Du brauchst: <strong>Blatt ${GYM.sheet}</strong></div>` : ""}
+       </div>` : "";
+  const top = GYM.type === "sheet"
+    ? `${state.gymMode === "sheet" ? `<div class="sheetbadge">Du brauchst: <strong>Blatt ${GYM.sheet}</strong></div>` : ""}
        <ol class="steps">${GYM.steps.map((s, i) => i === 0 && state.gymMode === "video" ? "" : `<li>${esc(s)}</li>`).join("")}</ol>
        ${state.gymMode === "sheet" ? `<p class="eyebrow">So geht's – Video</p>
        <video class="howto" src="${GYM.video}" controls playsinline preload="metadata"></video>` : ""}`
     : GYM.type === "beat"
-    ? `<ol class="steps">${GYM.steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol>
-       ${GYM.video ? `<video class="howto" src="${GYM.video}" controls playsinline preload="metadata"></video>` : ""}`
+    ? `<ol class="steps">${GYM.steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol>`
     : `<p class="lead">${esc(GYM.sub)}</p>${legendHTML(GYM)}`;
   view(`${backBar(TITLES[GSEC])}
     ${GSEC === "extra" ? `<div class="extrabanner">Wenn du den Zettel hast – <strong>Blatt ${GYM.sheet}</strong></div>` : ""}
     <h1>${esc(GYM.title)}</h1>
-    <div class="split">
+    ${modes}
+    ${usesVideo() ? `<div class="split vsplit">
+      <div class="pane-a">${videoBlock()}</div>
+      <div class="pane-b">${top}</div>
+    </div>` : `<div class="split">
       <div class="pane-a">${top}</div>
       <div class="pane-b">
         <p class="eyebrow" style="margin-top:18px">Wähle deine Stufe</p>
@@ -283,11 +336,13 @@ function gymIntro() {
         <p class="muted">${GYM.type === "sheet" ? (state.gymMode === "video" ? "Halte das Gerät am besten quer. Das Video startet groß, mach einfach mit." : "Der Timer läuft still und piepst am Ende.") : "Drei Runden, das Tempo bleibt gleich."}</p>
         <button class="btn big" id="start">Start</button>
       </div>
-    </div>`);
+    </div>`}`);
   bindGo();
   on("[data-mode]", e => { state.gymMode = e.currentTarget.dataset.mode; save(); gymIntro(); });
   on("[data-lv]", e => { LV = e.currentTarget.dataset.lv; state.gymLevel[GYM.id] = LV; save(); document.querySelectorAll(".lvl").forEach(b => b.classList.toggle("on", b.dataset.lv === LV)); });
-  document.getElementById("start").onclick = () => { beep(520, 0.05); GYM.type === "sheet" ? (state.gymMode === "video" ? runVideo() : runTimer()) : GYM.type === "beat" ? runBeat() : runCircle(); };
+  bindVideo();
+  const st = document.getElementById("start");
+  if (st) st.onclick = () => { beep(520, 0.05); GYM.type === "sheet" ? (state.gymMode === "video" ? runVideo() : runTimer()) : GYM.type === "beat" ? runBeat() : runCircle(); };
 }
 
 async function countdown(el, label) {
@@ -442,8 +497,10 @@ async function runVideo() {
 function gymDone() {
   running = false; keepAwake(false); beep(880, 0.25);
   const extraBtn = GSEC === "gym" && !day.extra ? `<button class="btn alt" data-go="extra">Zusatz: Wenn du den Zettel hast (Blatt ${SHEET.sheet})</button>` : "";
-  finish(GSEC, "Gut gemacht!", extraBtn + `<p class="lead">Du hast „${esc(GYM.title)}“ auf der Stufe <strong>${LEVELS[LV].name}</strong> geschafft.${GYM.sheet && state.gymMode === "sheet" ? ` Leg Blatt ${GYM.sheet} wieder zu den anderen.` : ""}</p>
-    <p class="muted">Lief es gut? Dann probier beim Wiederholen die nächste Stufe.</p>`);
+  const how = usedVideo ? `im Tempo <strong>${SPEEDS[SPD].name}</strong>` : `auf der Stufe <strong>${LEVELS[LV].name}</strong>`;
+  const tipTxt = usedVideo ? "Lief es gut? Dann probier beim Wiederholen ein schnelleres Tempo." : "Lief es gut? Dann probier beim Wiederholen die nächste Stufe.";
+  finish(GSEC, "Gut gemacht!", extraBtn + `<p class="lead">Du hast „${esc(GYM.title)}“ ${how} geschafft.${GYM.sheet && state.gymMode === "sheet" ? ` Leg Blatt ${GYM.sheet} wieder zu den anderen.` : ""}</p>
+    <p class="muted">${tipTxt}</p>`);
 }
 
 /* ---------- Kopfrechnen ---------- */

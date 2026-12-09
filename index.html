@@ -140,6 +140,12 @@
   .pill.long { font-size: 1.05rem; padding: 10px 18px; }
 
   .finish { margin-top: 10px; }
+  .vwrap .gymvideo { margin-top: 4px; background: transparent; }
+  .speeds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 6px 0 4px; }
+  .spd { background: #fff; border: 2px solid var(--line); border-radius: 14px; min-height: 58px; font-weight: 800; font-size: 1.1rem; color: var(--text); }
+  .spd.on { border-color: var(--olive); background: var(--olive); color: #fff; }
+  .vctl { grid-template-columns: 2fr 1fr; align-items: center; }
+  .vctl .btn { margin: 8px 0; }
   .card.extra { border: 2px dashed var(--accent); background: #fbf4ec; }
   .card.extra .num { background: #fff; }
   .card.extra.done .num { background: var(--ok); }
@@ -259,6 +265,8 @@
   /* Tablet quer & Desktop: zwei Spalten */
   @media (min-width: 1000px), (min-width: 760px) and (orientation: landscape) {
     .split { display: grid; grid-template-columns: 1.25fr 1fr; gap: 36px; align-items: start; }
+    .vsplit { grid-template-columns: 1.6fr 1fr; }
+    .vwrap .gymvideo { max-height: 56vh; display: block; margin-left: auto; margin-right: auto; }
     .mathsplit { grid-template-columns: 1fr 1fr; align-items: center; }
     .mathsplit .mathq { margin-top: .2em; }
     .mathsplit .pane-b { max-width: none; margin: 0; }
