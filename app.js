@@ -144,7 +144,7 @@ function home() {
   const h = new Date().getHours();
   const greet = h < 11 ? "Guten Morgen!" : h < 17 ? "Schönen Tag!" : "Guten Abend!";
   const date = TODAY.toLocaleDateString("de-AT", { weekday: "long", day: "numeric", month: "long" });
-  const subs = { gym: GYM.title, math: "Eine Aufgabe", quiz: "Gebiet und Schwierigkeit wählen", english: "Ein Satz zum Mitsprechen", show: "5 Fragen bis zur Million · " + DIFFS[state.showLvl], diary: "Drei Dinge von gestern" };
+  const subs = { gym: GYM.title, math: "Eine Aufgabe", quiz: "Gebiet und Schwierigkeit wählen", english: "Ein Satz zum Mitsprechen", show: "5 Fragen bis zur Million · " + DIFFS[state.showLvl], diary: "Gemeinsam erzählen" };
   const allDone = SECTIONS.every(s => day[s]);
   const next = SECTIONS.find(s => !day[s]);
   const started = SECTIONS.some(s => day[s]);
@@ -171,7 +171,6 @@ function home() {
       : `<button class="btn big" data-go="${next}">${started ? "Weiter" : "Los geht's"}</button>`}
     ${st > 0 ? `<p class="streak">${st === 1 ? "1 Tag" : st + " Tage"} in Folge geschafft</p>` : ""}
     <footer class="settings">
-      <button class="mini" data-go="diaryList">Tagebuch</button>
       <span>Schrift</span>
       <button class="mini" id="fminus" aria-label="Schrift kleiner">A−</button>
       <button class="mini" id="fplus" aria-label="Schrift größer">A+</button>
@@ -829,26 +828,22 @@ function showEnd(all, won) {
 
 /* ---------- Was war gestern? ---------- */
 function diaryView() {
-  const entry = state.diary[YKEY] || ["", "", ""];
   const yname = YDATE.toLocaleDateString("de-AT", { weekday: "long" });
-  const ph = ["z. B. Ich habe meine Nachbarin getroffen", "z. B. Wir waren auf einer Geburtstagsfeier", "z. B. Ich war beim Arzt"];
+  const prompts = [
+    ["Wen habt ihr getroffen oder gesprochen?", "z. B. Nachbarn, Familie, ein Anruf"],
+    ["Was habt ihr erlebt?", "z. B. ein Besuch, eine Feier, ein Spaziergang"],
+    ["Wo wart ihr?", "z. B. beim Arzt, beim Einkaufen, im Garten"]
+  ];
   view(`${backBar("Was war gestern?")}
-    <h1>Was hast du gestern gemacht?</h1>
-    <p class="lead">Erinnere dich an ${esc(yname)} und nenne drei Dinge: Wen hast du getroffen? Was hast du erlebt? Wo warst du?</p>
-    ${[0, 1, 2].map(i => `<label class="dlabel">${i + 1}.<textarea id="d${i}" rows="2" placeholder="${ph[i]}">${esc(entry[i] || "")}</textarea></label>`).join("")}
-    <p class="muted">Tipp: Mit dem Mikrofon auf der Tastatur kannst du auch sprechen statt tippen.</p>
-    <p class="msg" id="dmsg"></p>
-    <button class="btn big" id="dsave">Speichern</button>
-    <button class="btn alt" id="dcal">Frühere Tage ansehen</button>`);
+    <h1>Was habt ihr gestern gemacht?</h1>
+    <p class="lead">Erzählt euch gegenseitig vom ${esc(yname)}. Jeder nennt drei Dinge.</p>
+    <div class="talk">${prompts.map((p, i) => `<div class="tcard"><span class="tnum">${i + 1}</span><div><strong>${esc(p[0])}</strong><small>${esc(p[1])}</small></div></div>`).join("")}</div>
+    <p class="muted">Je genauer, desto besser: Um wie viel Uhr war es? Wer war noch dabei? Was wurde gesagt?</p>
+    <button class="btn big" id="ddone">Wir haben erzählt ✓</button>`);
   bindGo();
-  document.getElementById("dcal").onclick = () => diaryList();
-  document.getElementById("dsave").onclick = () => {
-    const vals = [0, 1, 2].map(i => document.getElementById("d" + i).value.trim());
-    if (vals.filter(Boolean).length < 3) { document.getElementById("dmsg").textContent = "Fällt dir noch etwas ein? Bitte alle drei Felder ausfüllen."; return; }
-    state.diary[YKEY] = vals; save(); beep(880, 0.2);
-    finish("diary", "Danke!", `<p class="lead">Deine Erinnerungen an gestern sind im Tagebuch gespeichert.</p>
-      <ul class="dlist">${vals.map(v => `<li>${esc(v)}</li>`).join("")}</ul>
-      <button class="btn alt" data-go="diaryList">Tagebuch mit allen Tagen öffnen</button>`);
+  document.getElementById("ddone").onclick = () => {
+    beep(880, 0.2);
+    finish("diary", "Schön!", `<p class="lead">Sich an den Vortag zu erinnern hält das Gedächtnis in Schwung.</p>`);
   };
 }
 let calMonth = null, calDay = null;
