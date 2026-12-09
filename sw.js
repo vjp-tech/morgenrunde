@@ -1,6 +1,6 @@
 // Speichert die App am Handy, damit sie auch ohne Internet funktioniert.
 // Nach jeder Änderung an der App die Versionsnummer erhöhen, damit die Handys die neue Fassung laden.
-const VERSION = "morgenrunde-12";
+const VERSION = "morgenrunde-13";
 const FILES = [
   "./",
   "app.js",

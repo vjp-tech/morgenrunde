@@ -75,7 +75,9 @@ function view(html, theme) { document.body.className = theme || ""; document.doc
 function on(sel, fn) { document.querySelectorAll(sel).forEach(el => el.addEventListener("click", fn)); }
 function fmt(n) { return String(n).replace(".", ","); }
 function money(c) { return (c / 100).toFixed(2).replace(".", ",") + " €"; }
-document.documentElement.style.fontSize = (18 * state.font) + "px";
+function applyFont() { const base = Math.min(window.innerWidth, window.innerHeight) >= 700 ? 21 : 18; document.documentElement.style.fontSize = (base * state.font) + "px"; }
+applyFont();
+window.addEventListener("resize", applyFont);
 
 let audio = null;
 function beep(freq, len) {
@@ -176,7 +178,7 @@ function home() {
       <button class="mini" id="snd">${state.sound ? "Ton an" : "Ton aus"}</button>
     </footer>`);
   bindGo();
-  const setFont = d => { state.font = Math.min(1.5, Math.max(0.9, +(state.font + d).toFixed(2))); save(); document.documentElement.style.fontSize = (18 * state.font) + "px"; };
+  const setFont = d => { state.font = Math.min(1.5, Math.max(0.9, +(state.font + d).toFixed(2))); save(); applyFont(); };
   document.getElementById("fminus").onclick = () => setFont(-0.1);
   document.getElementById("fplus").onclick = () => setFont(0.1);
   document.getElementById("snd").onclick = e => { state.sound = !state.sound; save(); e.target.textContent = state.sound ? "Ton an" : "Ton aus"; beep(); };
@@ -273,11 +275,15 @@ function gymIntro() {
   view(`${backBar(TITLES[GSEC])}
     ${GSEC === "extra" ? `<div class="extrabanner">Wenn du den Zettel hast – <strong>Blatt ${GYM.sheet}</strong></div>` : ""}
     <h1>${esc(GYM.title)}</h1>
-    ${top}
-    <p class="eyebrow" style="margin-top:18px">Wähle deine Stufe</p>
-    <div class="levels">${levelBtns}</div>
-    <p class="muted">${GYM.type === "sheet" ? (state.gymMode === "video" ? "Halte das Handy am besten quer. Das Video startet groß, mach einfach mit." : "Der Timer läuft still und piepst am Ende.") : "Drei Runden, das Tempo bleibt gleich."}</p>
-    <button class="btn big" id="start">Start</button>`);
+    <div class="split">
+      <div class="pane-a">${top}</div>
+      <div class="pane-b">
+        <p class="eyebrow" style="margin-top:18px">Wähle deine Stufe</p>
+        <div class="levels">${levelBtns}</div>
+        <p class="muted">${GYM.type === "sheet" ? (state.gymMode === "video" ? "Halte das Gerät am besten quer. Das Video startet groß, mach einfach mit." : "Der Timer läuft still und piepst am Ende.") : "Drei Runden, das Tempo bleibt gleich."}</p>
+        <button class="btn big" id="start">Start</button>
+      </div>
+    </div>`);
   bindGo();
   on("[data-mode]", e => { state.gymMode = e.currentTarget.dataset.mode; save(); gymIntro(); });
   on("[data-lv]", e => { LV = e.currentTarget.dataset.lv; state.gymLevel[GYM.id] = LV; save(); document.querySelectorAll(".lvl").forEach(b => b.classList.toggle("on", b.dataset.lv === LV)); });
@@ -480,13 +486,19 @@ function mathView() {
   let input = "", tries = 0;
   const render = (msg, cls) => {
     view(`${backBar("Kopfrechnen")}
-      <h1 class="mathq ${MATH.money ? "long" : ""}">${esc(MATH.q)}</h1>
-      <div class="display ${cls || ""}">${input ? esc(input) : "&nbsp;"}${MATH.money ? " €" : ""}</div>
-      <p class="msg">${msg || ""}</p>
-      <div class="pad">
-        ${["7", "8", "9", "4", "5", "6", "1", "2", "3", ",", "0", "⌫"].map(k => `<button class="key" data-k="${k}">${k}</button>`).join("")}
-      </div>
-      <div class="row2"><button class="btn alt" id="tip">Tipp</button><button class="btn" id="ok">Prüfen</button></div>`);
+      <div class="split mathsplit">
+        <div class="pane-a">
+          <h1 class="mathq ${MATH.money ? "long" : ""}">${esc(MATH.q)}</h1>
+          <div class="display ${cls || ""}">${input ? esc(input) : "&nbsp;"}${MATH.money ? " €" : ""}</div>
+          <p class="msg">${msg || ""}</p>
+        </div>
+        <div class="pane-b">
+          <div class="pad">
+            ${["7", "8", "9", "4", "5", "6", "1", "2", "3", ",", "0", "⌫"].map(k => `<button class="key" data-k="${k}">${k}</button>`).join("")}
+          </div>
+          <div class="row2"><button class="btn alt" id="tip">Tipp</button><button class="btn" id="ok">Prüfen</button></div>
+        </div>
+      </div>`);
     bindGo();
     on("[data-k]", e => { const k = e.currentTarget.dataset.k; if (k === "⌫") input = input.slice(0, -1); else if (input.length < 8 && !(k === "," && input.includes(","))) input += k; render(); });
     document.getElementById("tip").onclick = () => render(`<span class="tip">${esc(MATH.hint)}</span>`);
@@ -691,7 +703,10 @@ function showQuestion(g) {
   g.removed = g.removed || new Set();
   view(`<div class="stage">
     <div class="runbar"><button class="back" data-go="home">‹ Übersicht</button><span class="gold">Frage ${g.level + 1} · ${PRIZES[g.level]}</span></div>
-    ${ladder(g.level, g.level, true)}
+    <div class="showgrid">
+    <div class="ladderside">${ladder(g.level, g.level)}</div>
+    <div class="showmain">
+    <div class="laddertop">${ladder(g.level, g.level, true)}</div>
     <div class="qbox">${esc(q[0])}</div>
     <div class="answers show">${g.order.map((i, k) => `<button class="ans ${g.removed.has(i) ? "gone" : ""}" data-a="${i}" ${g.removed.has(i) ? "disabled" : ""}><b>${"ABCD"[k]}:</b> ${esc(q[i + 1])}</button>`).join("")}</div>
     <div id="help" class="help"></div>
@@ -699,7 +714,7 @@ function showQuestion(g) {
       <button class="joker" id="jf" ${g.jokers.fifty ? "" : "disabled"}>50 : 50</button>
       <button class="joker" id="ja" ${g.jokers.aud ? "" : "disabled"}>Publikum</button>
       <button class="joker" id="jt" ${g.jokers.tel ? "" : "disabled"}>Telefon</button>
-    </div></div>`, SHOW);
+    </div></div></div></div>`, SHOW);
   bindGo();
   const help = document.getElementById("help");
   document.getElementById("jf").onclick = () => {
